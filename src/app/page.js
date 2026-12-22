@@ -61,6 +61,39 @@ export default function DashboardPage() {
   const [teamFilter, setTeamFilter] = useState('All');
   const [plateStatusFilter, setPlateStatusFilter] = useState('All');
   const [sortBy, setSortBy] = useState('plate-asc');
+  const [filtersReady, setFiltersReady] = useState(false);
+
+  const FILTER_STORAGE_KEY = 'platetrack_dashboard_filters';
+
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(FILTER_STORAGE_KEY);
+      if (raw) {
+        const saved = JSON.parse(raw);
+        if (typeof saved.searchQuery === 'string') setSearchQuery(saved.searchQuery);
+        if (typeof saved.stateFilter === 'string') setStateFilter(saved.stateFilter);
+        if (typeof saved.teamFilter === 'string') setTeamFilter(saved.teamFilter);
+        if (typeof saved.plateStatusFilter === 'string') setPlateStatusFilter(saved.plateStatusFilter);
+        if (typeof saved.sortBy === 'string') setSortBy(saved.sortBy);
+      }
+    } catch {
+      // Ignore storage errors (e.g. private browsing)
+    } finally {
+      setFiltersReady(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!filtersReady) return;
+    try {
+      sessionStorage.setItem(
+        FILTER_STORAGE_KEY,
+        JSON.stringify({ searchQuery, stateFilter, teamFilter, plateStatusFilter, sortBy })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }, [filtersReady, searchQuery, stateFilter, teamFilter, plateStatusFilter, sortBy]);
 
   const fetchDashboard = useCallback(async (forceRefresh = false) => {
     try {

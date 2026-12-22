@@ -2,10 +2,11 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, ArrowLeftRight, Settings, CreditCard, Sheet } from 'lucide-react';
+import { LayoutDashboard, ArrowLeftRight, CalendarClock, Settings, CreditCard, Sheet } from 'lucide-react';
 
 const NAV_ITEMS = [
   { href: '/', label: 'Dashboard', icon: LayoutDashboard },
+  { href: '/overdue', label: 'Overdue', icon: CalendarClock },
   { href: '/allocate', label: 'Allocate / Return', icon: ArrowLeftRight },
   { href: '/manage', label: 'Manage', icon: Settings },
 ];
