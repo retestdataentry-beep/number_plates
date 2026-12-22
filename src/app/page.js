@@ -42,6 +42,8 @@ function getStateBadgeClass(state) {
 
 export default function DashboardPage() {
   const [plates, setPlates] = useState([]);
+  const [teams, setTeams] = useState([]);
+  const [plateStatuses, setPlateStatuses] = useState([]);
   const [stats, setStats] = useState({
     total: 0,
     available: 0,
@@ -56,6 +58,8 @@ export default function DashboardPage() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [stateFilter, setStateFilter] = useState('All');
+  const [teamFilter, setTeamFilter] = useState('All');
+  const [plateStatusFilter, setPlateStatusFilter] = useState('All');
   const [sortBy, setSortBy] = useState('plate-asc');
 
   const fetchDashboard = useCallback(async (forceRefresh = false) => {
@@ -73,6 +77,8 @@ export default function DashboardPage() {
       }
 
       setPlates(data.plates || []);
+      setTeams(data.lists?.teams || []);
+      setPlateStatuses(data.lists?.plateStatuses || []);
       setStats(
         data.stats || {
           total: 0,
@@ -95,6 +101,35 @@ export default function DashboardPage() {
     fetchDashboard(false);
   }, [fetchDashboard]);
 
+  const teamOptions = useMemo(() => {
+    const set = new Set(teams.filter(Boolean));
+    for (const p of plates) {
+      if (p.currentTeam) set.add(p.currentTeam);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [teams, plates]);
+
+  const plateStatusOptions = useMemo(() => {
+    const set = new Set(plateStatuses.filter(Boolean));
+    for (const p of plates) {
+      if (p.plateStatus) set.add(p.plateStatus);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [plateStatuses, plates]);
+
+  const hasActiveFilters =
+    Boolean(searchQuery.trim()) ||
+    stateFilter !== 'All' ||
+    teamFilter !== 'All' ||
+    plateStatusFilter !== 'All';
+
+  const clearAllFilters = () => {
+    setSearchQuery('');
+    setStateFilter('All');
+    setTeamFilter('All');
+    setPlateStatusFilter('All');
+  };
+
   const filteredPlates = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
 
@@ -103,6 +138,18 @@ export default function DashboardPage() {
         if (p.state !== 'Missing' && p.state !== 'Damaged') return false;
       } else if (stateFilter !== 'All' && p.state !== stateFilter) {
         return false;
+      }
+
+      if (teamFilter !== 'All') {
+        if ((p.currentTeam || '').trim().toLowerCase() !== teamFilter.toLowerCase()) {
+          return false;
+        }
+      }
+
+      if (plateStatusFilter !== 'All') {
+        if ((p.plateStatus || '').trim().toLowerCase() !== plateStatusFilter.toLowerCase()) {
+          return false;
+        }
       }
 
       if (!q) return true;
@@ -144,7 +191,7 @@ export default function DashboardPage() {
     });
 
     return sorted;
-  }, [plates, searchQuery, stateFilter, sortBy]);
+  }, [plates, searchQuery, stateFilter, teamFilter, plateStatusFilter, sortBy]);
 
   return (
     <div className="animate-fade">
@@ -291,6 +338,34 @@ export default function DashboardPage() {
 
           <select
             className="form-select sort-select"
+            value={teamFilter}
+            onChange={(e) => setTeamFilter(e.target.value)}
+            aria-label="Filter by team"
+          >
+            <option value="All">Team: All</option>
+            {teamOptions.map((team) => (
+              <option key={team} value={team}>
+                {team}
+              </option>
+            ))}
+          </select>
+
+          <select
+            className="form-select sort-select"
+            value={plateStatusFilter}
+            onChange={(e) => setPlateStatusFilter(e.target.value)}
+            aria-label="Filter by plate status"
+          >
+            <option value="All">Plate Status: All</option>
+            {plateStatusOptions.map((status) => (
+              <option key={status} value={status}>
+                {status}
+              </option>
+            ))}
+          </select>
+
+          <select
+            className="form-select sort-select"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value)}
             aria-label="Sort number plates"
@@ -302,8 +377,37 @@ export default function DashboardPage() {
             <option value="date-given-asc">Sort: Date Given (Oldest)</option>
             <option value="updated-desc">Sort: Recently Updated</option>
           </select>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={clearAllFilters}
+            >
+              Clear Filters
+            </button>
+          )}
         </div>
       </div>
+
+      {!loading && plates.length > 0 && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            marginBottom: '0.85rem',
+            fontSize: '0.84rem',
+            color: 'var(--text-secondary)',
+          }}
+        >
+          <span>
+            Showing <strong style={{ color: 'var(--text-primary)' }}>{filteredPlates.length}</strong> of{' '}
+            <strong style={{ color: 'var(--text-primary)' }}>{plates.length}</strong> plate
+            {plates.length === 1 ? '' : 's'}
+          </span>
+        </div>
+      )}
 
       {/* Plates Grid */}
       {loading ? (
@@ -331,10 +435,7 @@ export default function DashboardPage() {
           <button
             type="button"
             className="btn btn-secondary btn-sm"
-            onClick={() => {
-              setSearchQuery('');
-              setStateFilter('All');
-            }}
+            onClick={clearAllFilters}
           >
             Clear Filters
           </button>

@@ -13,6 +13,8 @@ import {
   History,
   Wrench,
   SearchX,
+  Pencil,
+  Trash2,
 } from 'lucide-react';
 import SearchableSelect from '@/components/SearchableSelect';
 
@@ -44,6 +46,7 @@ export default function PlateDetailPage({ params }) {
 
   const [plate, setPlate] = useState(null);
   const [history, setHistory] = useState([]);
+  const [teams, setTeams] = useState([]);
   const [plateStatuses, setPlateStatuses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -55,6 +58,16 @@ export default function PlateDetailPage({ params }) {
   const [modalStatus, setModalStatus] = useState('');
   const [modalRemarks, setModalRemarks] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  // Modal state for editing a past history record
+  const [editingRecord, setEditingRecord] = useState(null);
+  const [editForm, setEditForm] = useState({});
+  const [syncCurrent, setSyncCurrent] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  // Modal state for deleting a past history record
+  const [deletingRecord, setDeletingRecord] = useState(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
 
   const fetchDetail = useCallback(
     async (forceRefresh = false) => {
@@ -74,6 +87,7 @@ export default function PlateDetailPage({ params }) {
 
         setPlate(data.plate);
         setHistory(data.history || []);
+        setTeams(data.lists?.teams || []);
         setPlateStatuses(data.lists?.plateStatuses || []);
       } catch (err) {
         setError(err.message || 'Unable to load plate details.');
@@ -94,6 +108,97 @@ export default function PlateDetailPage({ params }) {
     setModalStatus(plate?.plateStatus || '');
     setModalRemarks('');
     setMessage('');
+  };
+
+  const openEditRecordModal = (row, isLatest) => {
+    setEditingRecord(row);
+    setEditForm({
+      recordType: row.recordType || '',
+      teamName: row.teamName || '',
+      requestorName: row.requestorName || '',
+      requestorNumber: row.requestorNumber || '',
+      vehicleId: row.vehicleId || '',
+      dateGiven: row.dateGiven || '',
+      expectedReturnDate: row.expectedReturnDate || '',
+      actualReturnDate: row.actualReturnDate || '',
+      plateStatus: row.plateStatus || '',
+      state: row.state || 'Available',
+      allocatedBy: row.allocatedBy || '',
+      receivedBy: row.receivedBy || '',
+      remarks: row.remarks || '',
+    });
+    setSyncCurrent(Boolean(isLatest));
+    setError('');
+    setMessage('');
+  };
+
+  const handleSaveHistoryEdit = async (e) => {
+    e.preventDefault();
+    if (!editingRecord) return;
+
+    try {
+      setSavingEdit(true);
+      setError('');
+
+      const res = await fetch(
+        `/api/plates/${encodeURIComponent(plate.plateNumber)}/history`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            recordId: editingRecord.recordId,
+            rowIndex: editingRecord.rowIndex,
+            updates: editForm,
+            syncCurrent,
+          }),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Failed to update history record.');
+      }
+
+      setEditingRecord(null);
+      setMessage('History record updated successfully.');
+      await fetchDetail(true);
+    } catch (err) {
+      setError(err.message || 'Could not update history record.');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleConfirmDeleteRecord = async () => {
+    if (!deletingRecord) return;
+
+    try {
+      setDeletingBusy(true);
+      setError('');
+
+      const res = await fetch(
+        `/api/plates/${encodeURIComponent(plate.plateNumber)}/history`,
+        {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            recordId: deletingRecord.recordId,
+            rowIndex: deletingRecord.rowIndex,
+          }),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Failed to delete history record.');
+      }
+
+      setDeletingRecord(null);
+      setMessage('History record deleted.');
+      await fetchDetail(true);
+    } catch (err) {
+      setError(err.message || 'Could not delete history record.');
+    } finally {
+      setDeletingBusy(false);
+    }
   };
 
   const handleStateSubmit = async (e) => {
@@ -363,11 +468,12 @@ export default function PlateDetailPage({ params }) {
                   <th>Received By</th>
                   <th>Remarks</th>
                   <th>Recorded At</th>
+                  <th style={{ textAlign: 'right' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {history.map((row, idx) => (
-                  <tr key={row.recordId || idx}>
+                  <tr key={row.recordId || `${row.rowIndex}-${idx}`}>
                     <td>
                       <span className={`badge ${getRecordBadgeClass(row.recordType)}`}>
                         {row.recordType || '—'}
@@ -395,6 +501,34 @@ export default function PlateDetailPage({ params }) {
                     </td>
                     <td style={{ whiteSpace: 'nowrap', color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
                       {row.recordedAt || '—'}
+                    </td>
+                    <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                        <button
+                          type="button"
+                          className="combo-icon-btn"
+                          title="Edit record"
+                          aria-label="Edit record"
+                          style={{ color: '#93c5fd', padding: '0.35rem' }}
+                          onClick={() => openEditRecordModal(row, idx === 0)}
+                        >
+                          <Pencil size={15} />
+                        </button>
+                        <button
+                          type="button"
+                          className="combo-icon-btn"
+                          title="Delete record"
+                          aria-label="Delete record"
+                          style={{ color: '#fca5a5', padding: '0.35rem' }}
+                          onClick={() => {
+                            setDeletingRecord(row);
+                            setError('');
+                            setMessage('');
+                          }}
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -492,6 +626,323 @@ export default function PlateDetailPage({ params }) {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit History Record Modal */}
+      {editingRecord && (
+        <div className="modal-backdrop" onClick={() => !savingEdit && setEditingRecord(null)}>
+          <div
+            className="modal-card"
+            style={{ maxWidth: '680px', maxHeight: '90vh', overflowY: 'auto' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header">
+              <h3 className="section-title" style={{ marginBottom: 0 }}>
+                Edit History Record
+              </h3>
+              <button
+                type="button"
+                className="combo-icon-btn"
+                onClick={() => setEditingRecord(null)}
+                disabled={savingEdit}
+                aria-label="Close"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveHistoryEdit}>
+              <div className="form-grid" style={{ marginBottom: '1rem' }}>
+                <div className="form-group">
+                  <label className="form-label" htmlFor="edit-record-type">
+                    Event Type
+                  </label>
+                  <select
+                    id="edit-record-type"
+                    className="form-select"
+                    value={editForm.recordType || ''}
+                    onChange={(e) => setEditForm((f) => ({ ...f, recordType: e.target.value }))}
+                  >
+                    <option value="Allocated">Allocated</option>
+                    <option value="Returned">Returned</option>
+                    <option value="Marked Missing">Marked Missing</option>
+                    <option value="Marked Damaged">Marked Damaged</option>
+                    <option value="Marked Available">Marked Available</option>
+                    <option value="Plate Added">Plate Added</option>
+                  </select>
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label" htmlFor="edit-state">
+                    State
+                  </label>
+                  <select
+                    id="edit-state"
+                    className="form-select"
+                    value={editForm.state || 'Available'}
+                    onChange={(e) => setEditForm((f) => ({ ...f, state: e.target.value }))}
+                  >
+                    <option value="Available">Available</option>
+                    <option value="Taken">Taken</option>
+                    <option value="Missing">Missing</option>
+                    <option value="Damaged">Damaged</option>
+                  </select>
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label" htmlFor="edit-team">
+                    Team Name
+                  </label>
+                  <SearchableSelect
+                    id="edit-team"
+                    options={teams}
+                    value={editForm.teamName || ''}
+                    onChange={(val) => setEditForm((f) => ({ ...f, teamName: val }))}
+                    placeholder="Select team..."
+                    emptyMessage="No teams added yet."
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label" htmlFor="edit-plate-status">
+                    Plate Status
+                  </label>
+                  <SearchableSelect
+                    id="edit-plate-status"
+                    options={plateStatuses}
+                    value={editForm.plateStatus || ''}
+                    onChange={(val) => setEditForm((f) => ({ ...f, plateStatus: val }))}
+                    placeholder="Select plate status..."
+                    emptyMessage="No plate statuses added yet."
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label" htmlFor="edit-requestor">
+                    Requestor Name
+                  </label>
+                  <input
+                    id="edit-requestor"
+                    type="text"
+                    className="form-input"
+                    value={editForm.requestorName || ''}
+                    onChange={(e) => setEditForm((f) => ({ ...f, requestorName: e.target.value }))}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label" htmlFor="edit-phone">
+                    Requestor Number
+                  </label>
+                  <input
+                    id="edit-phone"
+                    type="text"
+                    className="form-input"
+                    value={editForm.requestorNumber || ''}
+                    onChange={(e) => setEditForm((f) => ({ ...f, requestorNumber: e.target.value }))}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label" htmlFor="edit-vehicle">
+                    Vehicle ID
+                  </label>
+                  <input
+                    id="edit-vehicle"
+                    type="text"
+                    className="form-input"
+                    value={editForm.vehicleId || ''}
+                    onChange={(e) => setEditForm((f) => ({ ...f, vehicleId: e.target.value }))}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label" htmlFor="edit-date-given">
+                    Date Given
+                  </label>
+                  <input
+                    id="edit-date-given"
+                    type="date"
+                    className="form-input"
+                    value={editForm.dateGiven || ''}
+                    onChange={(e) => setEditForm((f) => ({ ...f, dateGiven: e.target.value }))}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label" htmlFor="edit-expected-return">
+                    Expected Return Date
+                  </label>
+                  <input
+                    id="edit-expected-return"
+                    type="date"
+                    className="form-input"
+                    value={editForm.expectedReturnDate || ''}
+                    onChange={(e) => setEditForm((f) => ({ ...f, expectedReturnDate: e.target.value }))}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label" htmlFor="edit-actual-return">
+                    Actual Return Date
+                  </label>
+                  <input
+                    id="edit-actual-return"
+                    type="date"
+                    className="form-input"
+                    value={editForm.actualReturnDate || ''}
+                    onChange={(e) => setEditForm((f) => ({ ...f, actualReturnDate: e.target.value }))}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label" htmlFor="edit-allocated-by">
+                    Allocated By
+                  </label>
+                  <input
+                    id="edit-allocated-by"
+                    type="text"
+                    className="form-input"
+                    value={editForm.allocatedBy || ''}
+                    onChange={(e) => setEditForm((f) => ({ ...f, allocatedBy: e.target.value }))}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label" htmlFor="edit-received-by">
+                    Received By
+                  </label>
+                  <input
+                    id="edit-received-by"
+                    type="text"
+                    className="form-input"
+                    value={editForm.receivedBy || ''}
+                    onChange={(e) => setEditForm((f) => ({ ...f, receivedBy: e.target.value }))}
+                  />
+                </div>
+
+                <div className="form-group full-width">
+                  <label className="form-label" htmlFor="edit-remarks">
+                    Remarks
+                  </label>
+                  <textarea
+                    id="edit-remarks"
+                    className="form-textarea"
+                    value={editForm.remarks || ''}
+                    onChange={(e) => setEditForm((f) => ({ ...f, remarks: e.target.value }))}
+                  />
+                </div>
+
+                <div className="form-group full-width">
+                  <label
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.55rem',
+                      fontSize: '0.86rem',
+                      color: 'var(--text-secondary)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={syncCurrent}
+                      onChange={(e) => setSyncCurrent(e.target.checked)}
+                    />
+                    <span>Also update current plate summary on Dashboard</span>
+                  </label>
+                </div>
+              </div>
+
+              <div className="btn-row" style={{ marginTop: 0 }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setEditingRecord(null)}
+                  disabled={savingEdit}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary btn-sm" disabled={savingEdit}>
+                  {savingEdit ? (
+                    <>
+                      <Loader2 size={15} className="spin" />
+                      <span>Saving...</span>
+                    </>
+                  ) : (
+                    <span>Save Changes</span>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete History Record Confirmation Modal */}
+      {deletingRecord && (
+        <div className="modal-backdrop" onClick={() => !deletingBusy && setDeletingRecord(null)}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3 className="section-title" style={{ marginBottom: 0 }}>
+                Delete History Record?
+              </h3>
+              <button
+                type="button"
+                className="combo-icon-btn"
+                onClick={() => setDeletingRecord(null)}
+                disabled={deletingBusy}
+                aria-label="Close"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', marginBottom: '0.85rem' }}>
+              Are you sure you want to permanently delete this{' '}
+              <strong style={{ color: 'var(--text-primary)' }}>{deletingRecord.recordType || 'history'}</strong>{' '}
+              record
+              {deletingRecord.requestorName ? (
+                <>
+                  {' '}for <strong style={{ color: 'var(--text-primary)' }}>{deletingRecord.requestorName}</strong>
+                </>
+              ) : null}
+              {deletingRecord.dateGiven ? ` (${deletingRecord.dateGiven})` : ''}?
+            </p>
+            <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '1.25rem' }}>
+              Note: This removes the row from the plate&apos;s subsheet log. To change the plate&apos;s current Dashboard state, use the status buttons above.
+            </p>
+
+            <div className="btn-row" style={{ marginTop: 0 }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setDeletingRecord(null)}
+                disabled={deletingBusy}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                onClick={handleConfirmDeleteRecord}
+                disabled={deletingBusy}
+              >
+                {deletingBusy ? (
+                  <>
+                    <Loader2 size={15} className="spin" />
+                    <span>Deleting...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 size={14} />
+                    <span>Yes, Delete Record</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </div>
       )}

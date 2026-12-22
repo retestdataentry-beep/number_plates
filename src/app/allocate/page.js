@@ -35,7 +35,7 @@ function AllocateContent() {
   // Allocate form state
   const [allocPlate, setAllocPlate] = useState(initialMode === 'allocate' ? initialPlate : '');
   const [teamName, setTeamName] = useState('');
-  const [dateGiven, setDateGiven] = useState(getTodayIst());
+  const [dateGiven, setDateGiven] = useState('');
   const [returnDate, setReturnDate] = useState('');
   const [requestorName, setRequestorName] = useState('');
   const [requestorNumber, setRequestorNumber] = useState('');
@@ -99,10 +99,6 @@ function AllocateContent() {
 
   const handleSelectAllocPlate = (val) => {
     setAllocPlate(val);
-    const p = availablePlates.find((item) => item.plateNumber === val);
-    if (p && p.plateStatus && !plateStatus) {
-      setPlateStatus(p.plateStatus);
-    }
   };
 
   const handleSelectReturnPlate = (val) => {
@@ -165,7 +161,7 @@ function AllocateContent() {
       // Reset fields
       setAllocPlate('');
       setTeamName('');
-      setDateGiven(getTodayIst());
+      setDateGiven('');
       setReturnDate('');
       setRequestorName('');
       setRequestorNumber('');

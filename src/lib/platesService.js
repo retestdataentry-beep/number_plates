@@ -788,3 +788,134 @@ export async function removeListItem(category, value) {
   clearSpreadsheetCache(spreadsheetId);
   return getListsData();
 }
+
+export async function updateHistoryRecord({
+  plateNumber,
+  recordId,
+  rowIndex,
+  updates = {},
+  syncCurrent = false,
+}) {
+  const { spreadsheetId } = await ensureCoreTabs();
+  const plate = await findPlateRow(spreadsheetId, plateNumber);
+  if (!plate) {
+    throw createHttpError(`Number plate "${plateNumber}" not found.`, 404);
+  }
+
+  await ensurePlateSubsheetExists(spreadsheetId, plate.tabName);
+
+  const histRange = `${escapeSheetName(plate.tabName)}!A:O`;
+  const histRows = await getValuesCached(spreadsheetId, histRange, 0);
+
+  let targetRowIndex = -1;
+  if (recordId) {
+    for (let i = 1; i < histRows.length; i++) {
+      if ((histRows[i][0] || '').trim() === String(recordId).trim()) {
+        targetRowIndex = i + 1;
+        break;
+      }
+    }
+  }
+  if (targetRowIndex === -1 && Number.isInteger(rowIndex) && rowIndex >= 2 && rowIndex <= histRows.length) {
+    targetRowIndex = rowIndex;
+  }
+  if (targetRowIndex === -1) {
+    throw createHttpError('History record not found. Please refresh and try again.', 404);
+  }
+
+  const existing = histRows[targetRowIndex - 1] || [];
+  const nextState = updates.state !== undefined ? String(updates.state).trim() : (existing[10] || '');
+  if (nextState && !VALID_STATES.includes(nextState)) {
+    throw createHttpError('State must be Available, Taken, Missing, or Damaged.');
+  }
+
+  const now = getIstTimestamp();
+  const updatedRow = [
+    existing[0] || `REC-${Date.now().toString(36).toUpperCase()}`,
+    updates.recordType !== undefined ? String(updates.recordType).trim() : (existing[1] || ''),
+    updates.teamName !== undefined ? String(updates.teamName).trim() : (existing[2] || ''),
+    updates.dateGiven !== undefined ? String(updates.dateGiven).trim() : (existing[3] || ''),
+    updates.expectedReturnDate !== undefined ? String(updates.expectedReturnDate).trim() : (existing[4] || ''),
+    updates.actualReturnDate !== undefined ? String(updates.actualReturnDate).trim() : (existing[5] || ''),
+    updates.requestorName !== undefined ? String(updates.requestorName).trim() : (existing[6] || ''),
+    updates.requestorNumber !== undefined ? String(updates.requestorNumber).trim() : (existing[7] || ''),
+    updates.vehicleId !== undefined ? String(updates.vehicleId).trim() : (existing[8] || ''),
+    updates.plateStatus !== undefined ? String(updates.plateStatus).trim() : (existing[9] || ''),
+    nextState,
+    updates.remarks !== undefined ? String(updates.remarks).trim() : (existing[11] || ''),
+    existing[12] || now,
+    updates.allocatedBy !== undefined ? String(updates.allocatedBy).trim() : (existing[13] || ''),
+    updates.receivedBy !== undefined ? String(updates.receivedBy).trim() : (existing[14] || ''),
+  ];
+
+  const sheets = await getSheetsClient();
+  await sheets.spreadsheets.values.update({
+    spreadsheetId,
+    range: `${escapeSheetName(plate.tabName)}!A${targetRowIndex}:O${targetRowIndex}`,
+    valueInputOption: 'USER_ENTERED',
+    requestBody: { values: [updatedRow] },
+  });
+
+  let updatedPlate = plate;
+  if (syncCurrent) {
+    const parsed = parseHistoryRow(updatedRow, targetRowIndex);
+    const isClearingHolder = parsed.state === 'Available';
+    updatedPlate = await updateMasterPlateRow(spreadsheetId, plate.rowIndex, {
+      ...plate,
+      state: parsed.state || plate.state,
+      plateStatus: parsed.plateStatus,
+      currentTeam: isClearingHolder ? '' : parsed.teamName,
+      currentHolder: isClearingHolder ? '' : parsed.requestorName,
+      requestorNumber: isClearingHolder ? '' : parsed.requestorNumber,
+      vehicleId: isClearingHolder ? '' : parsed.vehicleId,
+      dateGiven: isClearingHolder ? '' : parsed.dateGiven,
+      expectedReturnDate: isClearingHolder ? '' : parsed.expectedReturnDate,
+      remarks: parsed.remarks,
+      updatedAt: now,
+      allocatedBy: isClearingHolder ? '' : parsed.allocatedBy,
+      receivedBy: isClearingHolder ? parsed.receivedBy : '',
+    });
+  }
+
+  clearSpreadsheetCache(spreadsheetId);
+  return {
+    record: parseHistoryRow(updatedRow, targetRowIndex),
+    plate: updatedPlate,
+  };
+}
+
+export async function deleteHistoryRecord({ plateNumber, recordId, rowIndex }) {
+  const { spreadsheetId, meta } = await ensureCoreTabs();
+  const plate = await findPlateRow(spreadsheetId, plateNumber);
+  if (!plate) {
+    throw createHttpError(`Number plate "${plateNumber}" not found.`, 404);
+  }
+
+  const subMeta = meta.sheets.find((s) => s.title === plate.tabName);
+  if (!subMeta) {
+    throw createHttpError(`Subsheet "${plate.tabName}" not found.`, 404);
+  }
+
+  const histRange = `${escapeSheetName(plate.tabName)}!A:O`;
+  const histRows = await getValuesCached(spreadsheetId, histRange, 0);
+
+  let targetRowIndex = -1;
+  if (recordId) {
+    for (let i = 1; i < histRows.length; i++) {
+      if ((histRows[i][0] || '').trim() === String(recordId).trim()) {
+        targetRowIndex = i + 1;
+        break;
+      }
+    }
+  }
+  if (targetRowIndex === -1 && Number.isInteger(rowIndex) && rowIndex >= 2 && rowIndex <= histRows.length) {
+    targetRowIndex = rowIndex;
+  }
+  if (targetRowIndex === -1) {
+    throw createHttpError('History record not found. Please refresh and try again.', 404);
+  }
+
+  await deleteRowFromTab(spreadsheetId, subMeta.sheetId, targetRowIndex);
+  clearSpreadsheetCache(spreadsheetId);
+  return { deletedRecordId: recordId || null, deletedRowIndex: targetRowIndex };
+}
