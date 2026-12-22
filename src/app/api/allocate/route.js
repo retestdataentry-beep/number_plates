@@ -27,6 +27,7 @@ export async function POST(request) {
         requestorNumber: body.requestorNumber,
         vehicleId: body.vehicleId,
         plateStatus: body.plateStatus,
+        allocatedBy: body.allocatedBy,
         remarks: body.remarks,
       });
       return NextResponse.json({ success: true, action: 'allocate', ...result });
@@ -37,6 +38,7 @@ export async function POST(request) {
         plateNumber: body.plateNumber,
         actualReturnDate: body.actualReturnDate,
         plateStatus: body.plateStatus,
+        receivedBy: body.receivedBy,
         remarks: body.remarks,
       });
       return NextResponse.json({ success: true, action: 'return', ...result });

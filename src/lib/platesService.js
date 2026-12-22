@@ -32,6 +32,8 @@ export const PLATE_HEADERS = [
   'Expected Return Date',
   'Remarks',
   'Updated At',
+  'Allocated By',
+  'Received By',
 ];
 
 export const LISTS_HEADERS = ['Category', 'Value', 'Created At'];
@@ -50,6 +52,8 @@ export const HISTORY_HEADERS = [
   'State',
   'Remarks',
   'Recorded At',
+  'Allocated By',
+  'Received By',
 ];
 
 const DEFAULT_PLATE_STATUSES = ['Good', 'Minor Scratch', 'Bent', 'Faded'];
@@ -104,6 +108,8 @@ function parsePlateRow(row, rowIndexOneBased) {
     expectedReturnDate: row[9] || '',
     remarks: row[10] || '',
     updatedAt: row[11] || '',
+    allocatedBy: row[12] || '',
+    receivedBy: row[13] || '',
   };
 }
 
@@ -147,6 +153,8 @@ function parseHistoryRow(row, rowIndexOneBased) {
     state: row[10] || '',
     remarks: row[11] || '',
     recordedAt: row[12] || '',
+    allocatedBy: row[13] || '',
+    receivedBy: row[14] || '',
   };
 }
 
@@ -173,7 +181,7 @@ function computeStats(plates) {
 
 export async function getDashboardData() {
   const { spreadsheetId } = await ensureCoreTabs();
-  const platesRange = `${escapeSheetName(PLATES_TAB)}!A:L`;
+  const platesRange = `${escapeSheetName(PLATES_TAB)}!A:N`;
   const listsRange = `${escapeSheetName(LISTS_TAB)}!A:C`;
 
   const valuesMap = await batchGetValuesCached(spreadsheetId, [platesRange, listsRange]);
@@ -234,7 +242,7 @@ export async function addPlate({ plateNumber, plateStatus = 'Good', remarks = ''
   }
 
   const { spreadsheetId, meta } = await ensureCoreTabs();
-  const platesRange = `${escapeSheetName(PLATES_TAB)}!A:L`;
+  const platesRange = `${escapeSheetName(PLATES_TAB)}!A:N`;
   const rows = await getValuesCached(spreadsheetId, platesRange, 0);
 
   const compactNew = normalizeCompactKey(displayPlate);
@@ -263,11 +271,13 @@ export async function addPlate({ plateNumber, plateStatus = 'Good', remarks = ''
     '',
     cleanRemarks,
     now,
+    '',
+    '',
   ];
 
   await sheets.spreadsheets.values.append({
     spreadsheetId,
-    range: `${escapeSheetName(PLATES_TAB)}!A:L`,
+    range: `${escapeSheetName(PLATES_TAB)}!A:N`,
     valueInputOption: 'USER_ENTERED',
     requestBody: { values: [newRow] },
   });
@@ -287,11 +297,13 @@ export async function addPlate({ plateNumber, plateStatus = 'Good', remarks = ''
     'Available',
     cleanRemarks || 'Added to inventory',
     now,
+    '',
+    '',
   ];
 
   await sheets.spreadsheets.values.append({
     spreadsheetId,
-    range: `${escapeSheetName(tabName)}!A:M`,
+    range: `${escapeSheetName(tabName)}!A:O`,
     valueInputOption: 'USER_ENTERED',
     requestBody: { values: [initRecord] },
   });
@@ -312,7 +324,7 @@ export async function removePlate(plateNumber) {
     throw createHttpError('Master Plates tab not found.', 500);
   }
 
-  const platesRange = `${escapeSheetName(PLATES_TAB)}!A:L`;
+  const platesRange = `${escapeSheetName(PLATES_TAB)}!A:N`;
   const rows = await getValuesCached(spreadsheetId, platesRange, 0);
 
   let foundPlate = null;
@@ -340,7 +352,7 @@ export async function removePlate(plateNumber) {
 
 async function findPlateRow(spreadsheetId, identifier) {
   const targetCompact = normalizeCompactKey(identifier);
-  const platesRange = `${escapeSheetName(PLATES_TAB)}!A:L`;
+  const platesRange = `${escapeSheetName(PLATES_TAB)}!A:N`;
   const rows = await getValuesCached(spreadsheetId, platesRange, 0);
 
   for (let i = 1; i < rows.length; i++) {
@@ -365,7 +377,7 @@ export async function getPlateDetail(identifier) {
 
   await ensurePlateSubsheetExists(spreadsheetId, plate.tabName);
 
-  const historyRange = `${escapeSheetName(plate.tabName)}!A:M`;
+  const historyRange = `${escapeSheetName(plate.tabName)}!A:O`;
   const listsRange = `${escapeSheetName(LISTS_TAB)}!A:C`;
   const valuesMap = await batchGetValuesCached(spreadsheetId, [historyRange, listsRange]);
 
@@ -402,11 +414,13 @@ async function updateMasterPlateRow(spreadsheetId, plateRowIndex, updatedFields)
     updatedFields.expectedReturnDate || '',
     updatedFields.remarks || '',
     updatedFields.updatedAt || getIstTimestamp(),
+    updatedFields.allocatedBy || '',
+    updatedFields.receivedBy || '',
   ];
 
   await sheets.spreadsheets.values.update({
     spreadsheetId,
-    range: `${escapeSheetName(PLATES_TAB)}!A${plateRowIndex}:L${plateRowIndex}`,
+    range: `${escapeSheetName(PLATES_TAB)}!A${plateRowIndex}:N${plateRowIndex}`,
     valueInputOption: 'USER_ENTERED',
     requestBody: { values: [rowValues] },
   });
@@ -423,6 +437,7 @@ export async function allocatePlate({
   requestorNumber,
   vehicleId,
   plateStatus,
+  allocatedBy,
   remarks = '',
 }) {
   if (!plateNumber) throw createHttpError('Please select a number plate.');
@@ -432,6 +447,7 @@ export async function allocatePlate({
   if (!String(requestorNumber || '').trim()) throw createHttpError('Requestor number is required.');
   if (!String(vehicleId || '').trim()) throw createHttpError('Vehicle ID is required.');
   if (!String(plateStatus || '').trim()) throw createHttpError('Plate status is required.');
+  if (!String(allocatedBy || '').trim()) throw createHttpError('Allocator name is required.');
 
   const { spreadsheetId } = await ensureCoreTabs();
   const plate = await findPlateRow(spreadsheetId, plateNumber);
@@ -457,6 +473,7 @@ export async function allocatePlate({
   const cleanNumber = String(requestorNumber).trim();
   const cleanVehicleId = String(vehicleId).trim();
   const cleanStatus = String(plateStatus).trim();
+  const cleanAllocatedBy = String(allocatedBy).trim();
   const cleanRemarks = String(remarks || '').trim();
 
   const sheets = await getSheetsClient();
@@ -474,11 +491,13 @@ export async function allocatePlate({
     'Taken',
     cleanRemarks,
     now,
+    cleanAllocatedBy,
+    '',
   ];
 
   await sheets.spreadsheets.values.append({
     spreadsheetId,
-    range: `${escapeSheetName(plate.tabName)}!A:M`,
+    range: `${escapeSheetName(plate.tabName)}!A:O`,
     valueInputOption: 'USER_ENTERED',
     requestBody: { values: [historyRow] },
   });
@@ -495,6 +514,8 @@ export async function allocatePlate({
     expectedReturnDate: cleanReturnDate,
     remarks: cleanRemarks,
     updatedAt: now,
+    allocatedBy: cleanAllocatedBy,
+    receivedBy: '',
   });
 
   clearSpreadsheetCache(spreadsheetId);
@@ -505,9 +526,11 @@ export async function returnPlate({
   plateNumber,
   actualReturnDate,
   plateStatus,
+  receivedBy,
   remarks = '',
 }) {
   if (!plateNumber) throw createHttpError('Please select a number plate.');
+  if (!String(receivedBy || '').trim()) throw createHttpError('Receiver name is required.');
 
   const { spreadsheetId } = await ensureCoreTabs();
   const plate = await findPlateRow(spreadsheetId, plateNumber);
@@ -528,9 +551,10 @@ export async function returnPlate({
   const cleanActualReturn = String(actualReturnDate || getIstDate()).trim();
   const cleanRemarks = String(remarks || '').trim();
   const cleanStatus = String(plateStatus || plate.plateStatus || '').trim();
+  const cleanReceivedBy = String(receivedBy).trim();
 
   const sheets = await getSheetsClient();
-  const histRange = `${escapeSheetName(plate.tabName)}!A:M`;
+  const histRange = `${escapeSheetName(plate.tabName)}!A:O`;
   const histRows = await getValuesCached(spreadsheetId, histRange, 0);
 
   let activeRowIndex = -1;
@@ -565,11 +589,13 @@ export async function returnPlate({
       'Available',
       mergedRemarks,
       now,
+      activeRow[13] || plate.allocatedBy || '',
+      cleanReceivedBy,
     ];
 
     await sheets.spreadsheets.values.update({
       spreadsheetId,
-      range: `${escapeSheetName(plate.tabName)}!A${activeRowIndex}:M${activeRowIndex}`,
+      range: `${escapeSheetName(plate.tabName)}!A${activeRowIndex}:O${activeRowIndex}`,
       valueInputOption: 'USER_ENTERED',
       requestBody: { values: [updatedHistoryRow] },
     });
@@ -588,11 +614,13 @@ export async function returnPlate({
       'Available',
       cleanRemarks || 'Returned to inventory',
       now,
+      plate.allocatedBy || '',
+      cleanReceivedBy,
     ];
 
     await sheets.spreadsheets.values.append({
       spreadsheetId,
-      range: `${escapeSheetName(plate.tabName)}!A:M`,
+      range: `${escapeSheetName(plate.tabName)}!A:O`,
       valueInputOption: 'USER_ENTERED',
       requestBody: { values: [returnEventRow] },
     });
@@ -610,6 +638,8 @@ export async function returnPlate({
     expectedReturnDate: '',
     remarks: cleanRemarks,
     updatedAt: now,
+    allocatedBy: '',
+    receivedBy: cleanReceivedBy,
   });
 
   clearSpreadsheetCache(spreadsheetId);
@@ -654,11 +684,13 @@ export async function markPlateState({
     state,
     cleanRemarks || eventType,
     now,
+    plate.allocatedBy || '',
+    plate.receivedBy || '',
   ];
 
   await sheets.spreadsheets.values.append({
     spreadsheetId,
-    range: `${escapeSheetName(plate.tabName)}!A:M`,
+    range: `${escapeSheetName(plate.tabName)}!A:O`,
     valueInputOption: 'USER_ENTERED',
     requestBody: { values: [eventRow] },
   });
@@ -677,6 +709,8 @@ export async function markPlateState({
     expectedReturnDate: isClearingHolder ? '' : plate.expectedReturnDate,
     remarks: cleanRemarks || plate.remarks,
     updatedAt: now,
+    allocatedBy: isClearingHolder ? '' : plate.allocatedBy,
+    receivedBy: isClearingHolder ? plate.receivedBy : '',
   });
 
   clearSpreadsheetCache(spreadsheetId);

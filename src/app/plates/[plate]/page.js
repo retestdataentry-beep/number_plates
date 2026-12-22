@@ -315,6 +315,14 @@ export default function PlateDetailPage({ params }) {
             <div className="detail-field-value">{plate.plateStatus || '—'}</div>
           </div>
           <div className="detail-field">
+            <div className="detail-field-label">Allocated By</div>
+            <div className="detail-field-value">{plate.allocatedBy || '—'}</div>
+          </div>
+          <div className="detail-field">
+            <div className="detail-field-label">Last Received By</div>
+            <div className="detail-field-value">{plate.receivedBy || '—'}</div>
+          </div>
+          <div className="detail-field">
             <div className="detail-field-label">Remarks</div>
             <div className="detail-field-value">{plate.remarks || '—'}</div>
           </div>
@@ -351,6 +359,8 @@ export default function PlateDetailPage({ params }) {
                   <th>Actual Return</th>
                   <th>Plate Status</th>
                   <th>State</th>
+                  <th>Allocated By</th>
+                  <th>Received By</th>
                   <th>Remarks</th>
                   <th>Recorded At</th>
                 </tr>
@@ -378,6 +388,8 @@ export default function PlateDetailPage({ params }) {
                         '—'
                       )}
                     </td>
+                    <td>{row.allocatedBy || '—'}</td>
+                    <td>{row.receivedBy || '—'}</td>
                     <td style={{ minWidth: '160px', maxWidth: '280px', whiteSpace: 'normal' }}>
                       {row.remarks || '—'}
                     </td>

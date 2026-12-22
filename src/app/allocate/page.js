@@ -41,12 +41,14 @@ function AllocateContent() {
   const [requestorNumber, setRequestorNumber] = useState('');
   const [vehicleId, setVehicleId] = useState('');
   const [plateStatus, setPlateStatus] = useState('');
+  const [allocatedBy, setAllocatedBy] = useState('');
   const [remarks, setRemarks] = useState('');
 
   // Return form state
   const [retPlate, setRetPlate] = useState(initialMode === 'return' ? initialPlate : '');
   const [actualReturnDate, setActualReturnDate] = useState(getTodayIst());
   const [retPlateStatus, setRetPlateStatus] = useState('');
+  const [receivedBy, setReceivedBy] = useState('');
   const [retRemarks, setRetRemarks] = useState('');
 
   const loadData = useCallback(async (forceRefresh = false) => {
@@ -116,7 +118,16 @@ function AllocateContent() {
     setError('');
     setSuccessInfo(null);
 
-    if (!allocPlate || !teamName || !dateGiven || !requestorName || !requestorNumber || !vehicleId || !plateStatus) {
+    if (
+      !allocPlate ||
+      !teamName ||
+      !dateGiven ||
+      !requestorName ||
+      !requestorNumber ||
+      !vehicleId ||
+      !plateStatus ||
+      !allocatedBy.trim()
+    ) {
       setError('Please fill in all required fields marked with *.');
       return;
     }
@@ -136,6 +147,7 @@ function AllocateContent() {
           requestorNumber,
           vehicleId,
           plateStatus,
+          allocatedBy: allocatedBy.trim(),
           remarks,
         }),
       });
@@ -146,7 +158,7 @@ function AllocateContent() {
       }
 
       setSuccessInfo({
-        text: `Allocated ${allocPlate} to ${requestorName} (${teamName}).`,
+        text: `Allocated ${allocPlate} to ${requestorName} (${teamName}) by ${allocatedBy.trim()}.`,
         plate: allocPlate,
       });
 
@@ -159,6 +171,7 @@ function AllocateContent() {
       setRequestorNumber('');
       setVehicleId('');
       setPlateStatus('');
+      setAllocatedBy('');
       setRemarks('');
 
       await loadData(true);
@@ -178,6 +191,10 @@ function AllocateContent() {
       setError('Please select a taken number plate to get back.');
       return;
     }
+    if (!receivedBy.trim()) {
+      setError('Please enter the receiver name.');
+      return;
+    }
 
     try {
       setSubmitting(true);
@@ -189,6 +206,7 @@ function AllocateContent() {
           plateNumber: retPlate,
           actualReturnDate,
           plateStatus: retPlateStatus,
+          receivedBy: receivedBy.trim(),
           remarks: retRemarks,
         }),
       });
@@ -199,13 +217,14 @@ function AllocateContent() {
       }
 
       setSuccessInfo({
-        text: `Number plate ${retPlate} has been returned and marked Available.`,
+        text: `Number plate ${retPlate} returned (received by ${receivedBy.trim()}) and marked Available.`,
         plate: retPlate,
       });
 
       setRetPlate('');
       setActualReturnDate(getTodayIst());
       setRetPlateStatus('');
+      setReceivedBy('');
       setRetRemarks('');
 
       await loadData(true);
@@ -444,6 +463,21 @@ function AllocateContent() {
                 />
               </div>
 
+              <div className="form-group">
+                <label className="form-label" htmlFor="alloc-by">
+                  Allocator Name <span className="required-star">*</span>
+                </label>
+                <input
+                  id="alloc-by"
+                  type="text"
+                  className="form-input"
+                  placeholder="Name of person handing over the plate"
+                  value={allocatedBy}
+                  onChange={(e) => setAllocatedBy(e.target.value)}
+                  required
+                />
+              </div>
+
               <div className="form-group full-width">
                 <label className="form-label" htmlFor="alloc-remarks">
                   Remarks
@@ -544,6 +578,10 @@ function AllocateContent() {
                     <div style={{ fontSize: '0.88rem', fontWeight: 600 }}>{selectedReturnPlate.expectedReturnDate || '—'}</div>
                   </div>
                   <div>
+                    <div className="detail-field-label">Allocated By</div>
+                    <div style={{ fontSize: '0.88rem', fontWeight: 600 }}>{selectedReturnPlate.allocatedBy || '—'}</div>
+                  </div>
+                  <div>
                     <div className="detail-field-label">Previous Remarks</div>
                     <div style={{ fontSize: '0.88rem', fontWeight: 600 }}>{selectedReturnPlate.remarks || '—'}</div>
                   </div>
@@ -577,6 +615,21 @@ function AllocateContent() {
                   onChange={setRetPlateStatus}
                   placeholder="Condition/status after return..."
                   emptyMessage="No plate statuses yet. Add values in Manage."
+                />
+              </div>
+
+              <div className="form-group full-width">
+                <label className="form-label" htmlFor="ret-received-by">
+                  Receiver Name <span className="required-star">*</span>
+                </label>
+                <input
+                  id="ret-received-by"
+                  type="text"
+                  className="form-input"
+                  placeholder="Name of person receiving the plate back"
+                  value={receivedBy}
+                  onChange={(e) => setReceivedBy(e.target.value)}
+                  required
                 />
               </div>
 

@@ -114,6 +114,8 @@ export default function DashboardPage() {
         p.currentTeam,
         p.vehicleId,
         p.requestorNumber,
+        p.allocatedBy,
+        p.receivedBy,
         p.remarks,
       ]
         .filter(Boolean)
